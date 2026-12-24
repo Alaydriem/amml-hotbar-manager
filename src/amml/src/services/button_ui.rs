@@ -4,7 +4,7 @@ use hotbar_manager_core::structs::{ButtonAction, ButtonSpec, PanelRect, ScreenKi
 use crate::services::{ButtonPainter, ClickRouter, KindMap};
 use crate::types::ClickRoute;
 
-// The mod buttons on the open classic screen: the `ScreenRender` listener draws them after the game, and the
+// The mod buttons on the open classic screen: the runtime draws them under the item on the cursor, and the
 // `UiPointer` listener asks which pointer events they take.
 //
 // Each container screen is also rendered by a second view at a taller size (docs/findings/spike-align/report.md
@@ -88,7 +88,7 @@ impl ButtonUi {
         self.router.route(view, pointer, pressed, over, mode)
     }
 
-    // the body of the `ScreenRender` listener: draws the buttons of the view's screen and keeps the drawn layout for the
+    // the body of the draw listeners: draws the buttons of the view's screen and keeps the drawn layout for the
     // view's clicks
     pub fn on_render(&mut self, view_id: u64, view: &ScreenView<'_>, draw: &UiDraw<'_>) {
         match self.draw(view_id, view, draw) {

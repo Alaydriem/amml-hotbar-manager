@@ -31,6 +31,10 @@ uses {
       version  = 1
       required = true
     }
+    event "ui.screen_render_under_cursor" {
+      version  = 1
+      required = false
+    }
     event "input.ui_pointer" {
       version  = 1
       required = true

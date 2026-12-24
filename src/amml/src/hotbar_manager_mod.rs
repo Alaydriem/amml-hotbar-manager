@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use amml_api::amml_abi::{
     ClientTick, InventoryRequestDone, ModsLoaded, ProviderGone, ProviderReady, ScreenChanged, ScreenRender,
-    TexturesReloaded, UiPointer,
+    ScreenRenderUnderCursor, TexturesReloaded, UiPointer,
 };
 use amml_api::{AmmlMod, ApiError, Area, Ctx, DisableCtx, Uses};
 
@@ -28,6 +28,7 @@ impl AmmlMod for HotbarManagerMod {
         }
         feature "buttons" {
             required ScreenRender;
+            optional ScreenRenderUnderCursor;
             required UiPointer;
             required area Area::UI_SCREEN;
             required area Area::UI_DRAW;

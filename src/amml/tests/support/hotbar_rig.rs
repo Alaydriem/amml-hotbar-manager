@@ -3,7 +3,7 @@ use amm_client::test_support::FakeTable;
 use amm_core::structs::event::{KeybindPhase, ModEvent};
 use amml_api::amml_abi::{
     ClientTick, InventoryRequestDone, ModsLoaded, ProviderGone, ProviderReady, ScreenChanged, ScreenRender,
-    TexturesReloaded, UiPointer,
+    ScreenRenderUnderCursor, TexturesReloaded, UiPointer,
 };
 use amml_api::testing::{FakeClient, FakeGame, FakeItem, FakeScreen, FakeSlots};
 use amml_api::{Area, InputMode, Point, Rect, Screen, ScreenKind, Size, UiProfile};
@@ -21,7 +21,15 @@ pub struct HotbarRig {
 
 impl HotbarRig {
     pub fn new() -> Self {
-        let game = Self::offered();
+        Self::enabled(Self::offered())
+    }
+
+    // the mod on a loader from before `ScreenRenderUnderCursor`: it draws the buttons after the game's screen
+    pub fn on_older_loader() -> Self {
+        Self::enabled(Self::offered_by_older_loader())
+    }
+
+    fn enabled(game: FakeGame) -> Self {
         FakeTable::provide(&game.ctx()).unwrap();
         game.load::<HotbarManagerMod>().unwrap();
         game.enable::<HotbarManagerMod>().unwrap();
@@ -32,6 +40,12 @@ impl HotbarRig {
 
     // a fake game that offers everything the mod uses
     pub fn offered() -> FakeGame {
+        let game = Self::offered_by_older_loader();
+        game.offer::<ScreenRenderUnderCursor>();
+        game
+    }
+
+    fn offered_by_older_loader() -> FakeGame {
         let game = FakeTable::game();
         game.offer::<ClientTick>();
         game.offer::<ProviderReady>();
@@ -72,7 +86,17 @@ impl HotbarRig {
         self.tick();
     }
 
+    // one draw of a view, as the loader raises its events: under the item on the cursor, then after the game's screen
     pub fn render(&self, view: u64, screen: u64, fake: &FakeScreen) {
+        self.render_under_cursor(view, screen, fake);
+        self.render_after(view, screen, fake);
+    }
+
+    pub fn render_under_cursor(&self, view: u64, screen: u64, fake: &FakeScreen) {
+        self.game.raise_screen_render_under_cursor(amml_api::ScreenId(screen), amml_api::ViewId(view), fake);
+    }
+
+    pub fn render_after(&self, view: u64, screen: u64, fake: &FakeScreen) {
         self.game.raise_screen_render(amml_api::ScreenId(screen), amml_api::ViewId(view), fake);
     }
 

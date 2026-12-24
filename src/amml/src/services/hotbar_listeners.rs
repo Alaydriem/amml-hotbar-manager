@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use amml_api::amml_abi::{ClientTick, InventoryRequestDone, ScreenChanged, ScreenRender, TexturesReloaded, UiPointer};
+use amml_api::amml_abi::{
+    ClientTick, InventoryRequestDone, ScreenChanged, ScreenRender, ScreenRenderUnderCursor, TexturesReloaded, UiPointer,
+};
 use amml_api::{ApiError, Ctx, HookOrder, Listener};
 
 use crate::services::HotbarRuntime;
@@ -15,7 +17,7 @@ impl HotbarListeners {
     // every listen is required by the mod's `USES`: a failure gives the error and the listeners made so far are removed
     pub fn start(ctx: &Ctx, runtime: Arc<HotbarRuntime>) -> Result<Self, ApiError> {
         let events = ctx.events();
-        let mut listeners = Vec::with_capacity(6);
+        let mut listeners = Vec::with_capacity(7);
         let ticking = Arc::clone(&runtime);
         listeners.push(events.listen::<ClientTick>(HookOrder::NORMAL, move |_, at| {
             ticking.on_tick(at.client().as_ref());
@@ -28,6 +30,13 @@ impl HotbarListeners {
         listeners.push(events.listen::<ScreenRender>(HookOrder::NORMAL, move |event, _| {
             rendering.on_screen_render(event);
         })?);
+        // the event is optional: a loader without it draws the buttons after the screen, over the item on the cursor
+        let layering = Arc::clone(&runtime);
+        if let Ok(listener) = events.listen::<ScreenRenderUnderCursor>(HookOrder::NORMAL, move |event, _| {
+            layering.on_render_under_cursor(event);
+        }) {
+            listeners.push(listener);
+        }
         let pointing = Arc::clone(&runtime);
         listeners.push(events.listen::<UiPointer>(HookOrder::NORMAL, move |event, _| {
             pointing.on_pointer(event);

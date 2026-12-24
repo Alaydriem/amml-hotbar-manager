@@ -1,7 +1,7 @@
 # The steps of hotbar-manager's in-game run, for amml's runner (docs/ingame.md in amml). The keys and the click are
 # posted messages. What the run proves (the pass lines are the mod's log lines):
 #   core            `hotbar linked`
-#   loader          `event offered` for ui.screen_render, input.ui_pointer, ui.screen_changed, inventory.request_done
+#   loader          `event offered` for ui.screen_render, ui.screen_render_under_cursor, input.ui_pointer, ui.screen_changed, inventory.request_done
 #   rotation        Alt+D on the HUD gives `rotation done moves=N` (N is printed, not checked: the test world decides it)
 #   screen gate     E opens the inventory, then Alt+D gives `rotation ignored reason=screen_open`
 #   buttons         `buttons drawn kind=PlayerInventory profile=Classic` and `textures ready count=11`
@@ -70,7 +70,7 @@ ingame_play() {
 ingame_check() {
   local event log bad name
   check hotbar-manager "hotbar linked" "manager link"
-  for event in ui.screen_render input.ui_pointer ui.screen_changed inventory.request_done; do
+  for event in ui.screen_render ui.screen_render_under_cursor input.ui_pointer ui.screen_changed inventory.request_done; do
     check loader "event offered .*\"$event\"" "event offered $event"
   done
   check hotbar-manager "rotation done moves=" "rotation on the HUD (Alt+D): rotation done"

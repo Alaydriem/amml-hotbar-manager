@@ -3,10 +3,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 
 use amm_client::link::LinkState;
 use amm_core::structs::event::{KeybindPhase, ModEvent};
-use amml_api::amml_abi::{InventoryRequestDone, ScreenChanged, ScreenRender, TexturesReloaded, UiPointer};
+use amml_api::amml_abi::{
+    InventoryRequestDone, ScreenChanged, ScreenRender, ScreenRenderUnderCursor, TexturesReloaded, UiPointer,
+};
 use amml_api::{
     Cancel, Client, InventoryRequestDoneExt, Logger, RequestOptions, RequestOutcome, ScreenChangedExt, ScreenId,
-    ScreenRenderExt, TextureReload, Textures, TexturesReloadedExt, UiPointerExt,
+    ScreenRenderExt, ScreenView, TextureReload, Textures, TexturesReloadedExt, UiDraw, UiPointerExt,
 };
 use hotbar_manager_core::services::SortTick;
 use hotbar_manager_core::structs::{ButtonAction, Direction};
@@ -25,8 +27,10 @@ use crate::types::ClickRoute;
 pub struct HotbarRuntime {
     log: Logger,
     link: Mutex<Option<HotbarLink>>,
-    // the mod buttons: drawn by the ScreenRender listener, clicked through the UiPointer listener
+    // the mod buttons: drawn by the listeners of the two draw events, clicked through the UiPointer listener
     buttons: Mutex<ButtonUi>,
+    // the view whose buttons were drawn under the item on the cursor, until its `ScreenRender`
+    drawn_under: Mutex<Option<u64>>,
     // the feature layer: the steps of an action, and the sort that runs
     runner: Mutex<FeatureRunner>,
     // the button action that waits for the next frame of the open screen: the screen is read only inside its own
@@ -55,6 +59,7 @@ impl HotbarRuntime {
             log,
             link: Mutex::new(None),
             buttons: Mutex::new(ButtonUi::new(textures, log)),
+            drawn_under: Mutex::new(None),
             runner: Mutex::new(FeatureRunner::new()),
             pending: Mutex::new(None),
             guard: Mutex::new(ScreenGuard::new()),
@@ -144,15 +149,33 @@ impl HotbarRuntime {
         }
     }
 
-    // `ScreenRender`, after the game drew the view: the buttons go on top. Inside this call the view and its container
+    // `ScreenRenderUnderCursor`, before the game draws the item on the cursor: the buttons go under that item. A view that
+    // cannot be drawn on now gets its buttons in its `ScreenRender`
+    pub fn on_render_under_cursor(&self, event: &ScreenRenderUnderCursor) {
+        let (Some(view), Some(draw)) = (event.view(), event.draw()) else { return };
+        if draw.can_draw() && self.draw_buttons(event.view_id().0, &view, &draw) {
+            *self.drawn_under.lock().unwrap_or_else(PoisonError::into_inner) = Some(event.view_id().0);
+        }
+    }
+
+    // draws the buttons of one view; false when the buttons are busy
+    fn draw_buttons(&self, view_id: u64, view: &ScreenView<'_>, draw: &UiDraw<'_>) -> bool {
+        let Some(mut buttons) = self.try_lock(&self.buttons, "the buttons") else { return false };
+        buttons.on_render(view_id, view, draw);
+        true
+    }
+
+    // `ScreenRender`, after the game drew the view: the buttons go on top, unless they lie under the item on the cursor
+    // already (a loader without `ScreenRenderUnderCursor` never puts them there). Inside this call the view and its container
     // screen are live, so this is where the screen is read and the container handlers are called: the action that waits
     // runs, and a running sort takes its next step
     pub fn on_screen_render(&self, event: &ScreenRender) {
         let Some(view) = event.view() else { return };
-        if let Some(draw) = event.draw()
-            && let Some(mut buttons) = self.try_lock(&self.buttons, "the buttons")
+        let drawn_under = self.drawn_under.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if drawn_under != Some(event.view_id().0)
+            && let Some(draw) = event.draw()
         {
-            buttons.on_render(event.view_id().0, &view, &draw);
+            self.draw_buttons(event.view_id().0, &view, &draw);
         }
         if self.pending_action().is_none() && !self.sort_running() {
             return;

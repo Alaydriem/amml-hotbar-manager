@@ -224,6 +224,67 @@ fn a_reload_before_any_paint_holds_nothing() {
     assert!(rig.game.textures().loads().is_empty());
 }
 
+// the player inventory with the button textures ready, and nothing drawn yet
+fn ready_to_draw(rig: &HotbarRig) {
+    rig.show(Screen::Container);
+    rig.render(VIEW, SCREEN, &inventory_screen());
+    rig.textures_ready(1..=11, 0);
+    assert!(rig.game.draws().is_empty());
+}
+
+#[test]
+fn the_buttons_are_drawn_under_the_item_on_the_cursor_and_not_again_after_the_screen() {
+    let rig = HotbarRig::new();
+    ready_to_draw(&rig);
+
+    rig.render_under_cursor(VIEW, SCREEN, &inventory_screen());
+    assert_eq!(rig.game.draws().len(), 2 * 19);
+    rig.render_after(VIEW, SCREEN, &inventory_screen());
+
+    assert_eq!(rig.game.draws().len(), 2 * 19);
+}
+
+#[test]
+fn on_an_older_loader_the_buttons_are_drawn_after_the_screen_and_take_clicks() {
+    let rig = HotbarRig::on_older_loader();
+    assert!(rig.game.missing_required().is_empty());
+    ready_to_draw(&rig);
+
+    rig.render(VIEW, SCREEN, &inventory_screen());
+
+    assert_eq!(rig.game.draws().len(), 2 * 19);
+    assert!(!rig.game.ui_pointer(ViewId(VIEW), 0, true, DROP_FILTERED.0, DROP_FILTERED.1));
+}
+
+#[test]
+fn a_view_that_cannot_be_drawn_on_under_the_cursor_gets_its_buttons_after_the_screen() {
+    let rig = HotbarRig::new();
+    ready_to_draw(&rig);
+    let mut busy = inventory_screen();
+    busy.can_draw = false;
+
+    rig.render_under_cursor(VIEW, SCREEN, &busy);
+    assert!(rig.game.draws().is_empty());
+    rig.render_after(VIEW, SCREEN, &inventory_screen());
+
+    assert_eq!(rig.game.draws().len(), 2 * 19);
+}
+
+#[test]
+fn an_action_that_waits_runs_after_the_screen_and_not_under_the_cursor() {
+    let rig = HotbarRig::new();
+    rig.show(Screen::Container);
+    let chest = chest_with(&[("minecraft:stone", 10, 1), ("minecraft:dirt", 10, 2)]);
+    rig.press(SORT);
+
+    rig.render_under_cursor(VIEW, SCREEN, &chest);
+    assert_eq!(rig.count_logged("info sort started"), 0);
+    rig.render_after(VIEW, SCREEN, &chest);
+
+    assert_eq!(rig.count_logged("info sort started"), 1);
+    assert!(!rig.game.screen_actions().is_empty());
+}
+
 // --- clicks ---
 
 #[test]
